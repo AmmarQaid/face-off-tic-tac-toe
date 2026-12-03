@@ -176,6 +176,7 @@ function HostWaiting({ origin, code, status, onLeave }: Pick<Props, "origin" | "
             {code}
           </div>
           <CopyButton text={link} />
+          <p className="text-center text-xs text-violet-100/70">Send the link to your friend. Don&apos;t open it in this tab, and keep this page open.</p>
           {onLocalhost && (
             <p className="rounded-xl bg-amber-300/10 p-3 text-center text-xs text-amber-100/90">
               This link only works on this computer. After you deploy the game (for example on Vercel), the QR code works for any friend.

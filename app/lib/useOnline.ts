@@ -8,7 +8,7 @@ export type OnlineStatus = "idle" | "starting" | "waiting" | "connecting" | "con
 export type Role = "host" | "guest";
 
 function explain(type: string) {
-  if (type === "peer-unavailable") return "Room not found. Check the code and try again.";
+  if (type === "peer-unavailable") return "Room not found. Check the code, and ask your friend to keep their game page open.";
   if (type === "unavailable-id") return "Could not create the room. Please try again.";
   return "Connection problem. Check your internet and try again.";
 }

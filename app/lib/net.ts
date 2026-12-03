@@ -58,13 +58,37 @@ function wire(conn: DataConnection, ev: Events) {
   });
 }
 
+const TRANSIENT = new Set(["network", "server-error", "socket-error", "socket-closed"]);
+
 export async function createRoom(code: string, ev: Events): Promise<Link> {
   const { Peer } = await import("peerjs");
   const peer = new Peer(PREFIX + code);
   let conn: DataConnection | null = null;
+  let live = false;
 
-  peer.on("open", () => ev.onReady?.());
-  peer.on("error", (e) => ev.onError(e.type));
+  const revive = () => {
+    if (peer.destroyed || !peer.disconnected) return;
+    try {
+      peer.reconnect();
+    } catch {
+      /* retried on the next signal */
+    }
+  };
+  const onVisible = () => {
+    if (document.visibilityState === "visible") revive();
+  };
+  document.addEventListener("visibilitychange", onVisible);
+  const timer = setInterval(revive, 4000);
+
+  peer.on("open", () => {
+    live = true;
+    ev.onReady?.();
+  });
+  peer.on("disconnected", () => setTimeout(revive, 800));
+  peer.on("error", (e) => {
+    if (live && TRANSIENT.has(e.type)) setTimeout(revive, 1500);
+    else ev.onError(e.type);
+  });
   peer.on("connection", (c) => {
     if (conn) {
       c.on("open", () => c.close());
@@ -85,7 +109,11 @@ export async function createRoom(code: string, ev: Events): Promise<Link> {
     send: (m) => {
       if (conn?.open) conn.send(m);
     },
-    close: () => peer.destroy(),
+    close: () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+      peer.destroy();
+    },
   };
 }
 
@@ -93,14 +121,29 @@ export async function joinRoom(code: string, ev: Events): Promise<Link> {
   const { Peer } = await import("peerjs");
   const peer = new Peer();
   let conn: DataConnection | null = null;
+  let opened = false;
+  let tries = 0;
 
-  peer.on("error", (e) => ev.onError(e.type));
-  peer.on("open", () => {
-    conn = peer.connect(PREFIX + code, { reliable: true });
-    conn.on("open", () => ev.onOpen?.());
-    conn.on("close", () => ev.onClose());
-    wire(conn, ev);
+  const connect = () => {
+    const c = peer.connect(PREFIX + code, { reliable: true });
+    conn = c;
+    c.on("open", () => {
+      opened = true;
+      ev.onOpen?.();
+    });
+    c.on("close", () => ev.onClose());
+    wire(c, ev);
+  };
+
+  peer.on("error", (e) => {
+    if (e.type === "peer-unavailable" && !opened && tries < 4) {
+      tries++;
+      setTimeout(() => !peer.destroyed && connect(), 1500);
+    } else {
+      ev.onError(e.type);
+    }
   });
+  peer.on("open", connect);
 
   return {
     send: (m) => {
